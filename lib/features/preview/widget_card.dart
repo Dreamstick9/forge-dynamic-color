@@ -93,10 +93,11 @@ class WidgetCard extends StatelessWidget {
   }
 
   /// Uses [dynamicScheme] when the caller explicitly opted into wallpaper
-  /// matching; otherwise the static palette for [brightness] - so a manually
+  /// matching and the scheme's brightness matches the widget's brightness;
+  /// otherwise the static palette for [brightness] - so a manually
   /// picked Light/Dark mode is never silently overridden.
   WidgetPalette _resolvePalette() {
-    if (dynamicScheme != null) {
+    if (dynamicScheme != null && dynamicScheme!.brightness == brightness) {
       return WidgetPalette.fromColorScheme(dynamicScheme!);
     }
     return WidgetPalette.of(brightness);

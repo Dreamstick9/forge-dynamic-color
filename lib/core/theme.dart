@@ -42,6 +42,9 @@ class AppTheme {
 
 /// Provides the resolved [ColorScheme] (dynamic or fallback) to the widget
 /// tree via an inherited widget.
+///
+/// When [scheme] is null, it signals that dynamic colors are unavailable
+/// and widgets should use their static palette fallbacks.
 class ThemeProvider extends InheritedWidget {
   const ThemeProvider({
     super.key,
@@ -49,7 +52,8 @@ class ThemeProvider extends InheritedWidget {
     required super.child,
   });
 
-  final ColorScheme scheme;
+  /// The resolved [ColorScheme] from dynamic colors, or null if unavailable.
+  final ColorScheme? scheme;
 
   static ColorScheme? maybeOf(BuildContext context) {
     final result =

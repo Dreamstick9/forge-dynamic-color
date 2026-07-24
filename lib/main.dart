@@ -24,16 +24,15 @@ class GitHubWidgetApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DynamicColorBuilder(
-      builder: (ColorScheme? dynamic, ColorScheme? _) {
-        final scheme = dynamic ??
-            ColorScheme.fromSeed(
-              seedColor: WidgetPalette.dark.accentGreen,
-              brightness: ThemeMode.system == ThemeMode.dark
-                  ? Brightness.dark
-                  : Brightness.light,
-            );
+      builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+        // Select the appropriate dynamic scheme based on system brightness.
+        // Pass null if neither dynamic scheme is available (unsupported device).
+        final systemBrightness = MediaQuery.platformBrightnessOf(context);
+        final selectedDynamicScheme =
+            systemBrightness == Brightness.dark ? darkDynamic : lightDynamic;
+
         return ThemeProvider(
-          scheme: scheme,
+          scheme: selectedDynamicScheme,
           child: MaterialApp(
             title: 'Forge',
             debugShowCheckedModeBanner: false,
@@ -163,11 +162,17 @@ class _SignedInHomeState extends State<_SignedInHome> {
         // once, after the first successful load.
         if (!_pushedToWidget) {
           _pushedToWidget = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            WidgetUpdater.update(
-              snapshot.data!,
-              dynamicScheme: dynamicScheme,
-            );
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            try {
+              await WidgetUpdater.update(
+                snapshot.data!,
+                dynamicScheme: dynamicScheme,
+              );
+            } catch (e) {
+              // Log the error but don't crash the app. The user can still
+              // manually add the widget or try again on next sign-in.
+              debugPrint('Failed to update home widget: $e');
+            }
           });
         }
         return PreviewScreen(
