@@ -1,28 +1,49 @@
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 
+import 'core/colors.dart';
 import 'core/theme.dart';
 import 'data/models/github_stats.dart';
 import 'data/sample_stats.dart';
+import 'data/services/background_refresh.dart';
 import 'data/services/github_api.dart';
 import 'data/services/token_store.dart';
 import 'data/services/widget_updater.dart';
 import 'features/onboarding/sign_in_screen.dart';
 import 'features/preview/preview_screen.dart';
 
-void main() => runApp(const GitHubWidgetApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await BackgroundRefresh.initialize();
+  runApp(const GitHubWidgetApp());
+}
 
 class GitHubWidgetApp extends StatelessWidget {
   const GitHubWidgetApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Forge',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      home: const RootGate(),
+    return DynamicColorBuilder(
+      builder: (ColorScheme? dynamic, ColorScheme? _) {
+        final scheme = dynamic ??
+            ColorScheme.fromSeed(
+              seedColor: WidgetPalette.dark.accentGreen,
+              brightness: ThemeMode.system == ThemeMode.dark
+                  ? Brightness.dark
+                  : Brightness.light,
+            );
+        return ThemeProvider(
+          scheme: scheme,
+          child: MaterialApp(
+            title: 'Forge',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: ThemeMode.system,
+            home: const RootGate(),
+          ),
+        );
+      },
     );
   }
 }
@@ -59,6 +80,7 @@ class _RootGateState extends State<RootGate> {
 
   Future<void> _signOut() async {
     await _store.clear();
+    await BackgroundRefresh.cancel();
     if (mounted) setState(() => _login = null);
   }
 
@@ -67,7 +89,7 @@ class _RootGateState extends State<RootGate> {
       MaterialPageRoute(
         builder: (_) => PreviewScreen(
           stats: sampleGitHubStats(),
-          subtitle: 'Sample data — sign in to see your own stats.',
+          subtitle: 'Sample data - sign in to see your own stats.',
         ),
       ),
     );
@@ -104,6 +126,7 @@ class _SignedInHome extends StatefulWidget {
 class _SignedInHomeState extends State<_SignedInHome> {
   final _store = TokenStore();
   late final Future<GitHubStats> _future = _load();
+  bool _pushedToWidget = false;
 
   Future<GitHubStats> _load() async {
     final token = await _store.readToken();
@@ -111,7 +134,7 @@ class _SignedInHomeState extends State<_SignedInHome> {
     final api = GitHubApi(token: token);
     try {
       final stats = await api.fetchStats(widget.login);
-      await WidgetUpdater.update(stats);
+      await BackgroundRefresh.schedule();
       return stats;
     } finally {
       api.close();
@@ -120,6 +143,7 @@ class _SignedInHomeState extends State<_SignedInHome> {
 
   @override
   Widget build(BuildContext context) {
+    final dynamicScheme = ThemeProvider.maybeOf(context);
     return FutureBuilder<GitHubStats>(
       future: _future,
       builder: (context, snapshot) {
@@ -131,9 +155,20 @@ class _SignedInHomeState extends State<_SignedInHome> {
         if (snapshot.hasError) {
           return PreviewScreen(
             stats: sampleGitHubStats(),
-            subtitle: "Couldn't load your live stats yet — showing sample.",
+            subtitle: "Couldn't load your live stats yet - showing sample.",
             onSignOut: widget.onSignOut,
           );
+        }
+        // Push the freshly loaded stats (with dynamic colors) to the widget
+        // once, after the first successful load.
+        if (!_pushedToWidget) {
+          _pushedToWidget = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            WidgetUpdater.update(
+              snapshot.data!,
+              dynamicScheme: dynamicScheme,
+            );
+          });
         }
         return PreviewScreen(
           stats: snapshot.data!,
